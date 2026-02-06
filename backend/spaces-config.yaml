@@ -1,0 +1,26 @@
+# Hugging Face Spaces Configuration
+
+runtime: python3.10
+
+env:
+  - name: PYTHONPATH
+    value: /app
+
+# Hugging Face Spaces automatically sets PORT and HOST
+# We don't need to define them here
+
+resources:
+  cpu: 2
+  memory: 4Gi
+  huggingface: true
+
+# Health check for Hugging Face Spaces
+health_check:
+  initial_delay_seconds: 30
+  period_seconds: 10
+  path: /health
+  port: $PORT
+
+# Environment variables (these would be set in the Hugging Face Space settings)
+# DATABASE_URL: your_database_connection_string
+# JWT_SECRET: your_jwt_secret_key

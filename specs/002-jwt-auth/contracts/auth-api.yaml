@@ -1,0 +1,320 @@
+openapi: 3.0.3
+info:
+  title: Authentication API
+  description: |
+    Authentication endpoints for the Todo application.
+
+    ## Overview
+    - Registration and login via Better Auth on the frontend
+    - JWT token verification on the backend
+    - All task endpoints require valid JWT in Authorization header
+
+    ## Authentication Flow
+    1. User registers/logs in via frontend `/api/auth/*` routes
+    2. Better Auth issues JWT token
+    3. Frontend includes token in `Authorization: Bearer <token>` header
+    4. Backend verifies token and extracts user_id
+    5. Backend validates user_id matches URL parameter
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:3000
+    description: Frontend (Better Auth)
+  - url: http://localhost:8000
+    description: Backend (FastAPI)
+
+tags:
+  - name: Authentication
+    description: User registration and login (Better Auth)
+  - name: Protected
+    description: Endpoints requiring authentication
+
+paths:
+  /api/auth/sign-up:
+    post:
+      tags:
+        - Authentication
+      summary: Register new user
+      description: |
+        Creates a new user account with email and password.
+        Handled by Better Auth on the frontend.
+      operationId: signUp
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignUpRequest'
+      responses:
+        '200':
+          description: Registration successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Email already registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/auth/sign-in/email:
+    post:
+      tags:
+        - Authentication
+      summary: Login with email and password
+      description: |
+        Authenticates user and returns JWT token.
+        Handled by Better Auth on the frontend.
+      operationId: signIn
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignInRequest'
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/auth/sign-out:
+    post:
+      tags:
+        - Authentication
+      summary: Logout user
+      description: |
+        Invalidates user session and clears tokens.
+        Handled by Better Auth on the frontend.
+      operationId: signOut
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Logout successful
+        '401':
+          description: Not authenticated
+
+  /api/auth/get-session:
+    get:
+      tags:
+        - Authentication
+      summary: Get current session
+      description: |
+        Returns current user session and token if authenticated.
+        Handled by Better Auth on the frontend.
+      operationId: getSession
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Session found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionResponse'
+        '401':
+          description: Not authenticated
+
+  /api/users/{user_id}/tasks:
+    get:
+      tags:
+        - Protected
+      summary: List user tasks (authenticated)
+      description: |
+        Returns tasks for the authenticated user.
+        Requires JWT token in Authorization header.
+        Token user_id must match URL user_id.
+      operationId: listTasksAuth
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: List of tasks
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskListResponse'
+        '401':
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: User not found (or accessing another user's tasks)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT token from Better Auth
+
+  parameters:
+    UserId:
+      name: user_id
+      in: path
+      required: true
+      description: User identifier (must match JWT token)
+      schema:
+        type: string
+        format: uuid
+
+  schemas:
+    SignUpRequest:
+      type: object
+      required:
+        - email
+        - password
+        - name
+      properties:
+        email:
+          type: string
+          format: email
+          description: User email address
+          example: "user@example.com"
+        password:
+          type: string
+          minLength: 8
+          description: Password (minimum 8 characters)
+          example: "securePassword123"
+        name:
+          type: string
+          description: User display name
+          example: "John Doe"
+
+    SignInRequest:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+          description: User email address
+          example: "user@example.com"
+        password:
+          type: string
+          description: User password
+          example: "securePassword123"
+
+    AuthResponse:
+      type: object
+      properties:
+        user:
+          $ref: '#/components/schemas/User'
+        session:
+          $ref: '#/components/schemas/Session'
+        token:
+          type: string
+          description: JWT token
+
+    SessionResponse:
+      type: object
+      properties:
+        user:
+          $ref: '#/components/schemas/User'
+        session:
+          $ref: '#/components/schemas/Session'
+
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: User ID
+        email:
+          type: string
+          format: email
+          description: User email
+        name:
+          type: string
+          description: Display name
+        emailVerified:
+          type: boolean
+          description: Email verification status
+        createdAt:
+          type: string
+          format: date-time
+          description: Registration timestamp
+
+    Session:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        expiresAt:
+          type: string
+          format: date-time
+
+    TaskListResponse:
+      type: object
+      properties:
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Task'
+        count:
+          type: integer
+
+    Task:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        description:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [pending, completed]
+        created_at:
+          type: string
+          format: date-time
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    ErrorResponse:
+      type: object
+      properties:
+        detail:
+          type: string
+          description: Error message
